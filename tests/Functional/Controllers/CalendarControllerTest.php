@@ -16,6 +16,19 @@ class CalendarControllerTest extends WebTestCase
 {
     use AdminPostTrait;
 
+    private function calendarRepository(): CalendarInstanceRepository
+    {
+        return static::getContainer()->get(CalendarInstanceRepository::class);
+    }
+
+    private function defaultCalendar(): CalendarInstance
+    {
+        $calendar = $this->calendarRepository()->findOneByDisplayName('default.calendar.title');
+        $this->assertNotNull($calendar, 'The fixtures provide a default calendar');
+
+        return $calendar;
+    }
+
     private function getUserId($client, string $username): int
     {
         $userRepository = static::getContainer()->get('doctrine.orm.entity_manager')->getRepository(User::class);
@@ -52,8 +65,7 @@ class CalendarControllerTest extends WebTestCase
 
         $userId = $this->getUserId($client, 'test_user');
 
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
 
         $client->request('GET', '/calendars/'.$userId.'/edit/'.$calendar->getId());
 
@@ -99,7 +111,8 @@ class CalendarControllerTest extends WebTestCase
         $this->assertResponseRedirects('/calendars/'.$userId);
         $client->followRedirect();
 
-        $this->assertSelectorTextContains('h5', 'default.calendar.title');
+        // The list has no ORDER BY, so assert both are present rather than which comes first
+        $this->assertAnySelectorTextContains('h5', 'default.calendar.title');
         $this->assertAnySelectorTextContains('h5', 'New test calendar');
     }
 
@@ -112,8 +125,7 @@ class CalendarControllerTest extends WebTestCase
 
         $userId = $this->getUserId($client, 'test_user');
 
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
 
         $this->postAdmin($client, '/calendars/'.$userId.'/delete/'.$calendar->getId());
 
@@ -132,16 +144,17 @@ class CalendarControllerTest extends WebTestCase
 
         $userId = $this->getUserId($client, 'test_user');
 
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
         $sharee = static::getContainer()->get('doctrine.orm.entity_manager')->getRepository(Principal::class)->findOneByUri(Principal::PREFIX.'test_user2');
+        $this->assertNotNull($sharee);
 
         $this->postAdmin($client, '/calendars/'.$userId.'/share/'.$calendar->getId(), ['principalId' => $sharee->getId(), 'write' => 'true']);
         $this->assertResponseRedirects('/calendars/'.$userId);
 
         $client->request('GET', '/calendars/'.$userId.'/shares/'.$calendar->getCalendar()->getId());
         $this->assertResponseIsSuccessful();
-        $shares = json_decode($client->getResponse()->getContent(), true);
+        $shares = json_decode((string) $client->getResponse()->getContent(), true);
+        $this->assertIsArray($shares);
         $this->assertCount(1, $shares);
         $this->assertSame(Principal::PREFIX.'test_user2', $shares[0]['principalUri']);
         $this->assertTrue($shares[0]['isWriteAccess']);
@@ -150,7 +163,7 @@ class CalendarControllerTest extends WebTestCase
         $this->assertResponseRedirects('/calendars/'.$userId);
 
         $client->request('GET', '/calendars/'.$userId.'/shares/'.$calendar->getCalendar()->getId());
-        $this->assertSame([], json_decode($client->getResponse()->getContent(), true));
+        $this->assertSame([], json_decode((string) $client->getResponse()->getContent(), true));
     }
 
     public function testStateChangingRoutesRejectGet(): void
@@ -161,8 +174,7 @@ class CalendarControllerTest extends WebTestCase
         $client->loginUser($user);
 
         $userId = $this->getUserId($client, 'test_user');
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
 
         foreach ([
             '/calendars/'.$userId.'/delete/'.$calendar->getId(),
@@ -173,7 +185,7 @@ class CalendarControllerTest extends WebTestCase
             $this->assertResponseStatusCodeSame(405, 'GET '.$url.' must not be allowed');
         }
 
-        $this->assertNotNull($calendarRepository->find($calendar->getId()));
+        $this->assertNotNull($this->calendarRepository()->find($calendar->getId()));
     }
 
     public function testCalendarDeleteRejectsInvalidCsrfToken(): void
@@ -184,13 +196,12 @@ class CalendarControllerTest extends WebTestCase
         $client->loginUser($user);
 
         $userId = $this->getUserId($client, 'test_user');
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
 
         $client->request('POST', '/calendars/'.$userId.'/delete/'.$calendar->getId(), ['_token' => 'not-the-token']);
         $this->assertResponseStatusCodeSame(403);
 
-        $this->assertNotNull($calendarRepository->find($calendar->getId()));
+        $this->assertNotNull($this->calendarRepository()->find($calendar->getId()));
     }
 
     private function loggedInClient(): \Symfony\Bundle\FrameworkBundle\KernelBrowser
@@ -207,8 +218,7 @@ class CalendarControllerTest extends WebTestCase
 
         $ownerId = $this->getUserId($client, 'test_user');
         $otherId = $this->getUserId($client, 'test_user2');
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
         $sharee = static::getContainer()->get('doctrine.orm.entity_manager')->getRepository(Principal::class)->findOneByUri(Principal::PREFIX.'test_user');
 
         $client->request('GET', '/calendars/'.$otherId.'/edit/'.$calendar->getId());
@@ -226,8 +236,8 @@ class CalendarControllerTest extends WebTestCase
         $this->postAdmin($client, '/calendars/'.$otherId.'/delete/'.$calendar->getId());
         $this->assertResponseStatusCodeSame(404);
 
-        $this->assertNotNull($calendarRepository->find($calendar->getId()), 'The owner\'s calendar must be untouched');
-        $this->assertSame(0, $calendarRepository->count(['principalUri' => Principal::PREFIX.'test_user2', 'calendar' => $calendar->getCalendar()]));
+        $this->assertNotNull($this->calendarRepository()->find($calendar->getId()), 'The owner\'s calendar must be untouched');
+        $this->assertSame(0, $this->calendarRepository()->count(['principalUri' => Principal::PREFIX.'test_user2', 'calendar' => $calendar->getCalendar()]));
         unset($ownerId);
     }
 
@@ -236,14 +246,13 @@ class CalendarControllerTest extends WebTestCase
         $client = $this->loggedInClient();
 
         $userId = $this->getUserId($client, 'test_user');
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
         $owner = static::getContainer()->get('doctrine.orm.entity_manager')->getRepository(Principal::class)->findOneByUri(Principal::PREFIX.'test_user');
 
         $this->postAdmin($client, '/calendars/'.$userId.'/share/'.$calendar->getId(), ['principalId' => $owner->getId(), 'write' => 'true']);
         $this->assertResponseStatusCodeSame(400);
 
-        $this->assertSame(1, $calendarRepository->count(['calendar' => $calendar->getCalendar()]));
+        $this->assertSame(1, $this->calendarRepository()->count(['calendar' => $calendar->getCalendar()]));
     }
 
     public function testDeletingASharedInstanceOnlyRevokesTheShare(): void
@@ -282,13 +291,12 @@ class CalendarControllerTest extends WebTestCase
         $client = $this->loggedInClient();
 
         $userId = $this->getUserId($client, 'test_user');
-        $calendarRepository = static::getContainer()->get(CalendarInstanceRepository::class);
-        $calendar = $calendarRepository->findOneByDisplayName('default.calendar.title');
+        $calendar = $this->defaultCalendar();
 
         $this->postAdmin($client, '/calendars/'.$userId.'/revoke/'.$calendar->getId());
         $this->assertResponseStatusCodeSame(400);
 
-        $this->assertNotNull($calendarRepository->find($calendar->getId()));
+        $this->assertNotNull($this->calendarRepository()->find($calendar->getId()));
     }
 
     /**
@@ -316,6 +324,76 @@ class CalendarControllerTest extends WebTestCase
 
         $em = static::getContainer()->get('doctrine.orm.entity_manager');
         $this->assertNull($em->getRepository(CalendarInstance::class)->findOneBy(['uri' => str_repeat('a', 256)]));
+    }
+
+    /**
+     * The uri becomes a path segment under `/dav/calendars/<user>/`, so it has to be a single
+     * segment and nothing else.
+     */
+    public function testCalendarNewRefusesAUriThatIsNotOneSegment(): void
+    {
+        $client = $this->loggedInClient();
+
+        $userId = $this->getUserId($client, 'test_user');
+        $em = static::getContainer()->get('doctrine.orm.entity_manager');
+
+        foreach (['../../evil', 'a/b', 'has space', 'dots.and.more', ''] as $uri) {
+            $crawler = $client->request('GET', '/calendars/'.$userId.'/new');
+            $form = $crawler->selectButton('calendar_instance_save')->form();
+
+            $client->submit($form, [
+                'calendar_instance[uri]' => $uri,
+                'calendar_instance[displayName]' => 'Traversal',
+                'calendar_instance[description]' => 'nope',
+                'calendar_instance[calendarColor]' => '#001122',
+            ]);
+
+            $this->assertResponseIsSuccessful('"'.$uri.'" should come back as a form error');
+            $this->assertSelectorExists('.invalid-feedback, .form-error-message');
+            $this->assertNull($em->getRepository(CalendarInstance::class)->findOneBy(['uri' => $uri]));
+        }
+    }
+
+    /**
+     * The form has to accept exactly what the `colour()` macro renders, and refuse the rest: a
+     * value it accepts but the macro blanks out is a colour the admin cannot set.
+     */
+    public function testTheColourFieldAgreesWithWhatThePageRenders(): void
+    {
+        $client = $this->loggedInClient();
+
+        $userId = $this->getUserId($client, 'test_user');
+        $em = static::getContainer()->get('doctrine.orm.entity_manager');
+
+        $submit = function (string $uri, string $colour) use ($client, $userId): void {
+            $crawler = $client->request('GET', '/calendars/'.$userId.'/new');
+            $form = $crawler->selectButton('calendar_instance_save')->form();
+
+            $client->submit($form, [
+                'calendar_instance[uri]' => $uri,
+                'calendar_instance[displayName]' => 'Colour '.$uri,
+                'calendar_instance[description]' => '',
+                'calendar_instance[calendarColor]' => $colour,
+            ]);
+        };
+
+        // Lowercase and the 8-digit form the placeholder advertises were both refused before
+        foreach (['#abc', '#aabbcc', '#00112233'] as $i => $colour) {
+            $uri = 'colour_ok_'.$i;
+            $submit($uri, $colour);
+
+            $this->assertResponseRedirects('/calendars/'.$userId, null, '"'.$colour.'" should be accepted');
+            $this->assertSame($colour, $em->getRepository(CalendarInstance::class)->findOneBy(['uri' => $uri])->getCalendarColor());
+        }
+
+        foreach (['red;x:y', 'red', '#gggggg', '#12345'] as $i => $colour) {
+            $uri = 'colour_bad_'.$i;
+            $submit($uri, $colour);
+
+            $this->assertResponseIsSuccessful('"'.$colour.'" should come back as a form error');
+            $this->assertSelectorExists('.invalid-feedback, .form-error-message');
+            $this->assertNull($em->getRepository(CalendarInstance::class)->findOneBy(['uri' => $uri]));
+        }
     }
 
     /**
@@ -347,8 +425,8 @@ class CalendarControllerTest extends WebTestCase
             $client->request('GET', '/calendars/'.$userId);
 
             $this->assertResponseIsSuccessful();
-            $this->assertStringContainsString('background-color: transparent', $client->getResponse()->getContent(), $payload.' should not be rendered');
-            $this->assertStringNotContainsString('background-color: '.$payload, $client->getResponse()->getContent());
+            $this->assertStringContainsString('background-color: transparent', (string) $client->getResponse()->getContent(), $payload.' should not be rendered');
+            $this->assertStringNotContainsString('background-color: '.$payload, (string) $client->getResponse()->getContent());
         }
 
         // A real colour still gets through, in every form the clients write
@@ -357,7 +435,7 @@ class CalendarControllerTest extends WebTestCase
 
             $client->request('GET', '/calendars/'.$userId);
 
-            $this->assertStringContainsString('background-color: '.$colour, $client->getResponse()->getContent(), $colour.' should be rendered');
+            $this->assertStringContainsString('background-color: '.$colour, (string) $client->getResponse()->getContent(), $colour.' should be rendered');
         }
     }
 
@@ -374,7 +452,7 @@ class CalendarControllerTest extends WebTestCase
         $client->request('GET', '/calendars/'.$userId);
 
         $this->assertResponseIsSuccessful();
-        $this->assertStringNotContainsString('data-bs-html', $client->getResponse()->getContent());
+        $this->assertStringNotContainsString('data-bs-html', (string) $client->getResponse()->getContent());
         $this->assertSelectorExists('a[data-bs-toggle="popover"][data-uri]');
     }
 

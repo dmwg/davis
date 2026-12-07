@@ -11,7 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
 class CalendarChange
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(type: 'integer')]
     private $id;
 
@@ -21,7 +21,7 @@ class CalendarChange
     #[ORM\Column(type: 'integer')]
     private $synctoken;
 
-    #[ORM\ManyToOne(targetEntity: "App\Entity\Calendar", inversedBy: 'changes')]
+    #[ORM\ManyToOne(targetEntity: Calendar::class, inversedBy: 'changes')]
     #[ORM\JoinColumn(name: 'calendarid', nullable: false)]
     private $calendar;
 

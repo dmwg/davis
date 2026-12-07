@@ -3,12 +3,13 @@
 namespace App\Entity;
 
 use App\Constants;
+use App\Repository\CalendarInstanceRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[ORM\Entity(repositoryClass: "App\Repository\CalendarInstanceRepository")]
+#[ORM\Entity(repositoryClass: CalendarInstanceRepository::class)]
 #[ORM\Table(name: 'calendarinstances')]
 #[UniqueEntity(fields: ['principalUri', 'uri'], errorPath: 'uri', message: 'form.uri.unique')]
 class CalendarInstance
@@ -22,11 +23,11 @@ class CalendarInstance
     }
 
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(type: 'integer')]
     private $id;
 
-    #[ORM\ManyToOne(targetEntity: "App\Entity\Calendar", cascade: ['persist'], inversedBy: 'instances')]
+    #[ORM\ManyToOne(targetEntity: Calendar::class, cascade: ['persist'], inversedBy: 'instances')]
     #[ORM\JoinColumn(name: 'calendarid', nullable: false)]
     private $calendar;
 
@@ -41,7 +42,8 @@ class CalendarInstance
     private $displayName;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Assert\Regex("/[0-9a-z\-]+/")]
+    #[Assert\NotBlank]
+    #[Assert\Regex("/^[0-9a-zA-Z_\-]+$/")]
     #[Assert\Length(max: 255)]
     private $uri;
 
@@ -52,7 +54,7 @@ class CalendarInstance
     private $calendarOrder;
 
     #[ORM\Column(name: 'calendarcolor', type: 'string', length: 10, nullable: true)]
-    #[Assert\Regex("/\#[0-9A-F]{6}/")]
+    #[Assert\Regex('/^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/')]
     #[Assert\Length(max: 10)]
     private $calendarColor;
 

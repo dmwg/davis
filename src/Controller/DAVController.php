@@ -7,6 +7,7 @@ use App\Entity\User;
 use App\Plugins\BirthdayCalendarPlugin;
 use App\Plugins\DavisIMipPlugin;
 use App\Plugins\DavisTemporaryFileFilterPlugin;
+use App\Plugins\DefaultAvailabilityPlugin;
 use App\Plugins\PublicAwareDAVACLPlugin;
 use App\Services\BasicAuth;
 use App\Services\BirthdayService;
@@ -65,7 +66,7 @@ class DAVController extends AbstractController
     /**
      * Mail address to send mails from.
      *
-     * @var string
+     * @var string|null
      */
     protected $inviteAddress;
 
@@ -80,7 +81,7 @@ class DAVController extends AbstractController
     /**
      * WebDAV Public directory.
      *
-     * @var string
+     * @var string|null
      */
     protected $webdavPublicDir;
 
@@ -94,7 +95,7 @@ class DAVController extends AbstractController
     /**
      * WebDAV Temporary directory.
      *
-     * @var string
+     * @var string|null
      */
     protected $webdavTmpDir;
 
@@ -159,7 +160,7 @@ class DAVController extends AbstractController
     /**
      * Logger for exceptions.
      *
-     * @var Psr\Log\LoggerInterface;
+     * @var LoggerInterface
      */
     protected $logger;
 
@@ -216,6 +217,7 @@ class DAVController extends AbstractController
         \Sabre\DAV\Server::$exposeVersion = false;
 
         // Get the PDO Connection of type PDO
+        /** @var \PDO $pdo */
         $pdo = $this->em->getConnection()->getNativeConnection();
 
         /*
@@ -257,6 +259,7 @@ class DAVController extends AbstractController
             $nodes[] = new \Sabre\DAVACL\FS\HomeCollection($principalBackend, $this->webdavHomesDir);
         }
 
+        $calendarBackend = null;
         if ($this->calDAVEnabled) {
             $calendarBackend = new \Sabre\CalDAV\Backend\PDO($pdo);
             $nodes[] = new \Sabre\CalDAV\CalendarRoot($principalBackend, $calendarBackend);
@@ -294,7 +297,7 @@ class DAVController extends AbstractController
         $this->server->setBaseUri($this->baseUri);
 
         // Plugins
-        $this->server->addPlugin(new \Sabre\DAV\Auth\Plugin($authBackend, $authRealm));
+        $this->server->addPlugin(new \Sabre\DAV\Auth\Plugin($authBackend));
         $this->server->addPlugin(new \Sabre\DAV\Browser\Plugin(false)); // We disable the file creation / upload / sharing in the browser
         $this->server->addPlugin(new \Sabre\DAV\Sync\Plugin());
 
@@ -319,6 +322,8 @@ class DAVController extends AbstractController
             $this->server->addPlugin(new \Sabre\DAV\Sharing\Plugin());
             $this->server->addPlugin(new \Sabre\CalDAV\Plugin());
             $this->server->addPlugin(new \Sabre\CalDAV\Schedule\Plugin());
+            // Issue #317: macOS Calendar needs calendar-availability to exist on the inbox
+            $this->server->addPlugin(new DefaultAvailabilityPlugin());
             $this->server->addPlugin(new \Sabre\CalDAV\SharingPlugin());
             $this->server->addPlugin(new \Sabre\CalDAV\ICSExportPlugin());
             $this->server->addPlugin(new \Sabre\CalDAV\Subscriptions\Plugin());
@@ -337,8 +342,8 @@ class DAVController extends AbstractController
             $this->server->addPlugin(new \Sabre\CardDAV\VCFExportPlugin());
         }
 
-        if ($this->cardDAVEnabled && $this->calDAVEnabled) {
-            $this->server->addPlugin(new BirthdayCalendarPlugin($this->birthdayService, $calendarBackend));
+        if ($this->cardDAVEnabled && null !== $calendarBackend) {
+            $this->server->addPlugin(new BirthdayCalendarPlugin($this->birthdayService));
         }
 
         // WebDAV plugins
@@ -384,6 +389,9 @@ class DAVController extends AbstractController
     {
         $realA = realpath($dirA);
         $realB = realpath($dirB);
+        if (false === $realA || false === $realB) {
+            throw new \RuntimeException(sprintf('%s ("%s") and %s ("%s") must both be existing directories.', $envVarA, $dirA, $envVarB, $dirB));
+        }
 
         if (Path::isBasePath($realA, $realB) || Path::isBasePath($realB, $realA)) {
             throw new \RuntimeException(sprintf('%s ("%s") and %s ("%s") must be separate directories, one must not be inside the other.', $envVarA, $dirA, $envVarB, $dirB));
@@ -472,6 +480,9 @@ class DAVController extends AbstractController
             $length = $sabreResponse->getHeader('Content-Length');
             $response = new StreamedResponse(function () use ($body, $length): void {
                 $output = fopen('php://output', 'wb');
+                if (false === $output) {
+                    throw new \RuntimeException('Could not open php://output to stream the response body.');
+                }
                 stream_copy_to_stream($body, $output, null === $length ? null : (int) $length);
                 fclose($body);
             }, $sabreResponse->getStatus());

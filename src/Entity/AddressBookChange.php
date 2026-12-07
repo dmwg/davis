@@ -11,7 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
 class AddressBookChange
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(type: 'integer')]
     private $id;
 
@@ -21,7 +21,7 @@ class AddressBookChange
     #[ORM\Column(type: 'integer', options: ['default' => 1])]
     private $synctoken = 1;
 
-    #[ORM\ManyToOne(targetEntity: "App\Entity\AddressBook", inversedBy: 'changes')]
+    #[ORM\ManyToOne(targetEntity: AddressBook::class, inversedBy: 'changes')]
     #[ORM\JoinColumn(name: 'addressbookid', nullable: false)]
     private $addressBook;
 

@@ -79,11 +79,20 @@ Dependencies
     b. If you plan to run Davis on production
 
     ```
-    composer install --no-dev
+    composer install --no-dev --optimize-autoloader
     ```
 
    And set `APP_ENV=prod` in your `.env.local` file (see below)
 
+2. Generate a unique `APP_SECRET` and set it in your `.env.local` file (or as a real environment variable, see below):
+
+    ```
+    openssl rand -hex 16
+    ```
+
+    > [!CAUTION]
+    >
+    > The `.env` file committed in this repository ships a default `APP_SECRET`. It is the same for every installation, so you **must** override it. This value is not used to encrypt any data: you can change it at any time without losing anything.
 
 3. At least put the correct credentials to your database (driver and url) in your `.env.local` file so you can easily create the necessary tables.
 
@@ -109,7 +118,7 @@ Create your own `.env.local` file to change the necessary variables, if you plan
 
 > [!CAUTION]
 >
-> In a production environnement, the `APP_ENV` variable MUST be set to `prod` to prevent leaking sensitive data.
+> In a production environnement, the `APP_ENV` variable MUST be set to `prod` to prevent leaking sensitive data, and `APP_SECRET` MUST be set to a unique value (see the installation steps above).
 
 **a. The database driver and url** (_you should already have it configured since you created the database previously_)
 
@@ -136,6 +145,73 @@ AUTH_REALM=SabreDAV
 AUTH_METHOD=Basic # can be "Basic", "IMAP" or "LDAP"
 ```
 > See [the following paragraph](#specific-environment-variables-for-imap-and-ldap-authentication-methods) for more information if you choose either IMAP or LDAP.
+
+> [!WARNING]
+>
+> **Do not change `AUTH_REALM` on an existing installation.** Davis stored passwords as
+> `md5(username:AUTH_REALM:password)` until v1.10.0 (September 2021), and a database imported from
+> Baïkal uses the same scheme. The realm is part of those hashes, so changing it makes every one of
+> them stop working, with no error beyond a failed login — the accounts are still there, they simply
+> cannot authenticate any more.
+>
+> Passwords set since v1.10.0 use bcrypt and are unaffected. You can still be carrying legacy ones
+> without ever having used Baïkal, if the account predates that version. To find out:
+>
+> ```sql
+> SELECT username FROM users WHERE digesta1 NOT LIKE '$2y$%';
+> ```
+>
+> Any row returned is a legacy hash tied to the current realm.
+>
+> There is no password reset in Davis. If you must change the realm, the only way back is to open
+> each of those accounts in the dashboard and type a new password: the field is blank on the edit
+> page and leaving it blank keeps the current hash, so filling it in is what replaces it. The new
+> one is stored with bcrypt and no longer depends on the realm. Your own admin login is unaffected —
+> it comes from `ADMIN_LOGIN` / `ADMIN_PASSWORD`, not from the users table.
+
+**App keys**
+
+```shell
+APP_KEYS_ENABLED=false
+```
+
+App keys are off by default. To use them, set `APP_KEYS_ENABLED=true`. When they are off, the app keys page, the `davis:app-key:*` commands and the app key login are not available. Existing keys stay in the database and work again if you turn the setting back on.
+
+A service that already knows who the user is (a webmail behind SSO, a scheduling tool like cal.com) can read and write a user's calendars and address books without holding that user's password. An admin creates an app key from the dashboard (or with `bin/console davis:app-key:create`), scoped to some users or to all of them, and the service logs in over HTTP Basic as `<login>*<app_id>` with the key's secret as the password, Dovecot style. Davis then acts as `<login>`.
+
+You must say which users the key can act as. List their usernames (they must already exist in Davis), or use `*` for all users (`--all-users` on the command line). `*` does not include admins, because an admin can read every calendar and address book. To let a key act as an admin, add the admin's username to the list.
+
+When logged in as `alice`, the key has the same access as alice. This includes calendars that other users shared with her. If she is a delegate for another user, it also includes that user's calendars.
+
+When you delete a user from the dashboard, Davis removes them from the keys that list them. If a key was only for that user, the key is revoked. Keys with `*` are not changed. With IMAP or LDAP, removing someone from the directory does not delete their Davis account, so their keys keep working until you delete the account or revoke the keys.
+
+Davis records which users each key has acted as, with the first and last time. You can see this on the app keys page and with `davis:app-key:list`.
+
+It works with every `AUTH_METHOD` and never contacts the backend: a wrong secret is refused outright, and a username ending in `*<something that is not an app id>` is sent to the backend as is. The login must be an existing Davis account, with exactly the same username. An app key never creates an account, even with IMAP or LDAP and `*_AUTH_USER_AUTOCREATE`, because it never asks the IMAP or LDAP server if the user is real. The account must already exist.
+
+The secret is shown once at creation and stored hashed. Keep it on the server side, never in a browser, and revoke the key (dashboard, or `davis:app-key:revoke <app_id>`) when the service goes away; an expiry date can be set when the access is meant to be temporary. This is the use case of [#183](https://github.com/tchapi/davis/issues/183).
+
+Revoked keys stay listed. To remove one for good, use `davis:app-key:delete <app_id>` (an active key must be revoked first). To clean up in bulk, `davis:app-key:prune <days>` deletes, in one go, every key revoked (or expired) at least `<days>` days ago; `--dry-run` shows what would go. A key with an expiry date still ahead is active and is never deleted by either command. Deleting a key also deletes its usage history, so pick `<days>` according to how long you want to keep it.
+
+Davis does not schedule the prune itself. If you want it, add a cron job, for example every night at 3am with a 90 days retention:
+
+```shell
+0 3 * * * cd /path/to/davis && bin/console davis:app-key:prune 90 -q
+```
+
+or, with the docker image:
+
+```shell
+0 3 * * * docker exec davis sh -c "APP_ENV=prod bin/console davis:app-key:prune 90 -q"
+```
+
+**Update check**
+
+```shell
+UPDATE_CHECK_ENABLED=false
+```
+
+Davis does not phone home. Set `UPDATE_CHECK_ENABLED=true` to have the [diagnostics page](#start-with-the-diagnostics-page) ask GitHub whether a newer release exists, and link to its release notes when there is one. The dashboard then counts it among the points that need your attention. GitHub (`api.github.com`) is asked at most once a day, anonymously, and only when you open the dashboard; nothing about your install is sent. If GitHub cannot be reached, the check says so and is tried again an hour later.
 
 **d. The global flags to enable CalDAV, CardDAV and WebDAV**. You can also disable the option to have calendars public
 
@@ -363,6 +439,105 @@ If you're migrating from Baïkal, then you will likely want to do the following 
 > [!NOTE]
 > Some details / steps to resolve are also available in https://github.com/tchapi/davis/issues/226.
 
+## Updating (without Docker)
+
+Davis is not distributed as a bundled archive: the release assets are the plain source tree, without `vendor/`. Updating therefore means fetching the new code and re-running the same steps as the installation. The whole procedure takes a minute; **the part that matters is reading the release notes**.
+
+> [!CAUTION]
+> **Do not automate updates with cron.** Some releases need a human: v5.3.0 changed the `IMAP_AUTH_URL` format, v5.4.0 changed the dashboard URLs, and major versions (v3, v4, v5) each had their own migration notes. Every release has a *How to upgrade* section on [the releases page](https://github.com/tchapi/davis/releases) — read it first.
+
+### 0. Prerequisites
+
+- Run all commands below **as the user that owns the Davis directory** (ideally the same user PHP-FPM runs as). Running them as `root` leaves `var/cache` and `vendor/` unreadable or unwritable for the web server.
+- If you keep your configuration in the web server (`SetEnv`, `fastcgi_param`) or in another folder (`ENV_DIR`) rather than in `.env.local`, export the same values for the shell session, otherwise the CLI falls back to the `dev` defaults of `.env`:
+
+  ```shell
+  export APP_ENV=prod
+  export ENV_DIR=/var/lib/davis   # only if you use it
+  # export DATABASE_DRIVER=... DATABASE_URL=... if they are not in an env file either
+  ```
+
+- Check where you are: `git describe --tags` (git install).
+
+### 1. Back up the database
+
+Migrations can go wrong (even though they are generally reversible). Back up **before** touching anything:
+
+```shell
+# MySQL / MariaDB
+mysqldump -u davis -p davis > davis-$(date +%F).sql
+# PostgreSQL
+pg_dump -U davis davis > davis-$(date +%F).sql
+# SQLite (safe while the server is running)
+sqlite3 var/data.db ".backup davis-$(date +%F).db"
+```
+
+Also keep a copy of `.env.local` if you have one.
+
+### 2. Update the code
+
+**a. If you cloned the repository**
+
+```shell
+cd /var/www/davis
+git status                     # must be clean: local edits are not supported and may block the checkout
+git fetch --tags
+git checkout vX.Y.Z            # always a release tag — never `main`, which is the unstable edge branch
+```
+
+To see the newest tag: `git tag --sort=-v:refname | head -n 1`. `.env.local`, `var/` and `vendor/` are untracked and survive the checkout.
+
+**b. If you installed from a release archive**
+
+Unpack the new archive **next to** the current install, not over it, then move your state into it:
+
+```shell
+cd /var/www
+tar xzf vX.Y.Z.tar.gz                # creates davis-X.Y.Z/
+cp davis/.env.local davis-X.Y.Z/     # if you use one
+mv davis/var davis-X.Y.Z/var         # logs, cache, and the SQLite database if you use the default path
+mv davis davis-old && mv davis-X.Y.Z davis
+```
+
+### 3. Install the dependencies
+
+```shell
+composer install --no-dev --optimize-autoloader
+```
+
+This also clears the cache and installs the public assets (`cache:clear` and `assets:install` run automatically after install, see `composer.json`). Use plain `composer install` only for a development setup with `APP_ENV=dev`.
+
+### 4. Migrate the database
+
+```shell
+bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+```
+
+`--allow-no-migration` makes the command succeed when the release contains no migration, so the same command works for every update.
+
+> [!NOTE]
+> Coming from **before v3.0.0**? Follow the v3.0.0 release notes first: `doctrine:migrations:migrate` alone will not work.
+
+### 5. Reload PHP (OPcache)
+
+If `opcache.validate_timestamps=0` in your PHP configuration (a common production setting), the old code stays in memory until PHP-FPM is reloaded:
+
+```shell
+sudo systemctl reload php8.4-fpm   # adjust to your PHP version / service name
+```
+
+### 6. Check
+
+Open `/dashboard/diagnostics`. It reports pending migrations, the database engine in use and the state of each endpoint — if everything is green, you're done. The log, if any, is in `var/log/prod.log`.
+
+### Rolling back
+
+Code: `git checkout <previous tag>` (or swap the directories back for an archive install), then `composer install --no-dev --optimize-autoloader` again. Database: restore the backup from step 1.
+
+### Being notified of new releases
+
+On GitHub, use *Watch → Custom → Releases*, or subscribe to the feed at `https://github.com/tchapi/davis/releases.atom`. Alternatively, set `UPDATE_CHECK_ENABLED=true` (see [Configuration](#configuration)) and the diagnostics page tells you when a newer release exists. Davis never checks on its own unless you turn that on, and never installs anything.
+
 # 🌐 Access / Webserver
 
 A simple status page is available on the root `/` of the server.
@@ -460,7 +635,7 @@ server {
     }
 
     location ~ ^/index\.php(/|$) {
-        fastcgi_pass unix:/var/run/php/php7.2-fpm.sock; # Change for your PHP version
+        fastcgi_pass unix:/var/run/php/php8.4-fpm.sock; # Change for your PHP version
         fastcgi_split_path_info ^(.+\.php)(/.*)$;
         include fastcgi_params;
 
@@ -574,6 +749,9 @@ You can start the containers with :
 
 ### Updating from a previous version
 
+> [!TIP]
+> For installations without Docker, see [Updating (without Docker)](#updating-without-docker)
+
 If you update the code, you need to make sure the database structure is in sync.
 
 **Before v3.0.0**, you need to force the update:
@@ -582,7 +760,7 @@ If you update the code, you need to make sure the database structure is in sync.
 
 **For v3.0.0 and after**, you can just migrate again (_provided you correctly followed the migration notes in the v3.0.0 release_):
 
-    docker exec -it davis sh -c "APP_ENV=prod bin/console doctrine:migrations:migrate --no-interaction"
+    docker exec -it davis sh -c "APP_ENV=prod bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration"
 
 
 Then, head up to `http://<YOUR_DOCKER_IP>:9000` to see the status display :
@@ -641,7 +819,9 @@ The dashboard tells you how many points need your attention and links to **Diagn
 
 It groups the checks into Runtime, Database, Authentication, Scheduling and mail, and Endpoints, and each one that needs action says what to do about it and gives the command or query to run. Among other things it reports migrations that have not been run, the database engine actually in use, whether the log directory is writable, whether the selected authentication method has the PHP extension it needs, and how many accounts have no email address and therefore never send an invitation.
 
-Everything on it is read-only and passive — no connection is opened, so it stays usable when something is down. Credentials are never shown: the mail transport is displayed as scheme and host only. Use `bin/console davis:mail:test you@example.org` to actually exercise the mailer.
+Everything on it is read-only and passive — no connection is opened, so it stays usable when something is down. The only exception is the optional update check (`UPDATE_CHECK_ENABLED=true`), which asks GitHub at most once a day whether a newer release exists, and degrades to "unknown" when it cannot.
+
+Credentials are never shown: the mail transport is displayed as scheme and host only. Use `bin/console davis:mail:test you@example.org` to actually exercise the mailer.
 
 ### Logs
 
@@ -719,6 +899,28 @@ An update event might have been missed. In this case, it's easy to resync all co
 
 ```
 bin/console dav:sync-birthday-calendar
+```
+
+> [!WARNING]
+> This is a repair command, don't put it on a schedule. It deletes and recreates every birthday
+> event, so each run tells your clients that all of them changed and they download the lot again.
+> Birthdays are kept up to date on their own whenever a contact is added, changed or removed.
+
+### macOS Calendar shows "There was a problem accessing the availability for this account"
+
+macOS Calendar reads the user's availability (the hours they can be invited, RFC 7953) from the `calendar-availability` property of their scheduling inbox (`/dav/calendars/<user>/inbox/`) when the account settings are opened. Like any sabre/dav server (Baïkal behaves the same), Davis only stores that property once a client has written it, so for a new user it does not exist. Calendar treats a missing value as an error, whatever the server answers (a `404`, or the empty `418` propstat sabre/dav returns because Calendar asks for a minimal response), and never writes a default itself.
+
+Davis therefore answers with a default availability, **weekdays from 09:00 to 17:00**, until the user saves their own in Calendar. A few things to know:
+
+- The default is only shown to clients: free-busy lookups (when someone checks whether the user is free before inviting them) keep treating a user who never saved an availability as **always available**, as before. Once the user saves their availability, it applies everywhere.
+- The times are "floating": every client reads 09:00 to 17:00 in its own time zone.
+- Calendar asks for the property under its old Apple name (`{http://calendarserver.org/ns/}calendar-availability`), which sabre/dav maps to the standard one (`{urn:ietf:params:xml:ns:caldav}calendar-availability`): both names read and write the same value.
+
+To check what a user has, run a PROPFIND on their inbox (it returns the default if nothing is stored):
+
+```shell
+curl -u <user>:<password> -X PROPFIND -H 'Depth: 0' https://dav.example.org/dav/calendars/<user>/inbox/ \
+  --data '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-availability/></d:prop></d:propfind>'
 ```
 
 # 📚 Libraries used

@@ -15,7 +15,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 class AddressBook
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(type: 'integer')]
     private $id;
 
@@ -27,7 +27,8 @@ class AddressBook
     private $displayName;
 
     #[ORM\Column(type: 'string', length: 255)]
-    #[Assert\Regex("/[0-9a-z\-]+/")]
+    #[Assert\NotBlank]
+    #[Assert\Regex("/^[0-9a-zA-Z_\-]+$/")]
     #[Assert\Length(max: 255)]
     private $uri;
 
@@ -40,10 +41,10 @@ class AddressBook
     #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => false])]
     private $includedInBirthdayCalendar;
 
-    #[ORM\OneToMany(targetEntity: "App\Entity\Card", mappedBy: 'addressBook')]
+    #[ORM\OneToMany(targetEntity: Card::class, mappedBy: 'addressBook')]
     private $cards;
 
-    #[ORM\OneToMany(targetEntity: "App\Entity\AddressBookChange", mappedBy: 'addressBook')]
+    #[ORM\OneToMany(targetEntity: AddressBookChange::class, mappedBy: 'addressBook')]
     private $changes;
 
     public function __construct()
@@ -112,7 +113,7 @@ class AddressBook
         return $this->description;
     }
 
-    public function setDescription(string $description): self
+    public function setDescription(?string $description): self
     {
         $this->description = $description;
 
@@ -132,7 +133,7 @@ class AddressBook
     }
 
     /**
-     * @return Collection|Card[]
+     * @return Collection<int, Card>
      */
     public function getCards(): Collection
     {
@@ -163,7 +164,7 @@ class AddressBook
     }
 
     /**
-     * @return Collection|AddressBookChange[]
+     * @return Collection<int, AddressBookChange>
      */
     public function getChanges(): Collection
     {
@@ -174,7 +175,7 @@ class AddressBook
     {
         if (!$this->changes->contains($change)) {
             $this->changes[] = $change;
-            $change->setCalendar($this);
+            $change->setAddressBook($this);
         }
 
         return $this;
@@ -185,8 +186,8 @@ class AddressBook
         if ($this->changes->contains($change)) {
             $this->changes->removeElement($change);
             // set the owning side to null (unless already changed)
-            if ($change->getCalendar() === $this) {
-                $change->setCalendar(null);
+            if ($change->getAddressBook() === $this) {
+                $change->setAddressBook(null);
             }
         }
 

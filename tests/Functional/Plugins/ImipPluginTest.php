@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Plugins;
 
 use App\Plugins\DavisIMipPlugin;
+use App\Tests\Functional\Double\RecordingMailer;
 use Psr\Log\AbstractLogger;
+use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\ITip;
 use Sabre\VObject\Reader;
+use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\RawMessage;
 
 /**
  * Scheduling runs inside the PUT that stores the event. Anything thrown here reaches sabre and
@@ -33,7 +34,9 @@ class ImipPluginTest extends KernelTestCase
         $message->recipient = $recipient;
         $message->recipientName = 'Attendee';
         $message->significantChange = true;
-        $message->message = Reader::read(self::EVENT);
+        $document = Reader::read(self::EVENT);
+        self::assertInstanceOf(VCalendar::class, $document);
+        $message->message = $document;
 
         return $message;
     }
@@ -56,29 +59,14 @@ class ImipPluginTest extends KernelTestCase
         return new DavisIMipPlugin(
             $mailer,
             'no-reply@example.org',
-            static::getContainer()->getParameter('kernel.project_dir').'/public',
+            \dirname(__DIR__, 3).'/public',
             $logger
         );
     }
 
-    private function mailer(?\Throwable $failure): MailerInterface
+    private function mailer(?\Throwable $failure): RecordingMailer
     {
-        return new class($failure) implements MailerInterface {
-            public array $sent = [];
-
-            public function __construct(private ?\Throwable $failure)
-            {
-            }
-
-            public function send(RawMessage $message, ?Envelope $envelope = null): void
-            {
-                if ($this->failure) {
-                    throw $this->failure;
-                }
-
-                $this->sent[] = $message;
-            }
-        };
+        return new RecordingMailer($failure);
     }
 
     public function testAnUnreachableTransportDoesNotAbortTheSchedulingEvent(): void
@@ -129,6 +117,43 @@ class ImipPluginTest extends KernelTestCase
 
         $this->assertContains('warning: iMIP: not an email exchange, no invitation sent', $logs);
         $this->assertSame([], $mailer->sent);
+    }
+
+    /**
+     * `VEVENT.URL` comes from whoever created the event and the invitation makes it clickable in
+     * the recipient's mail client, so only web and mail addresses get through.
+     *
+     * @dataProvider urls
+     */
+    public function testOnlyLinkableUrlsReachTheInvitation(string $url, bool $expected): void
+    {
+        $logs = [];
+        $plugin = $this->plugin($mailer = $this->mailer(null), $logs);
+
+        $message = $this->message();
+        $message->message->VEVENT->add('URL', $url);
+        $plugin->schedule($message);
+
+        $this->assertCount(1, $mailer->sent);
+        $this->assertInstanceOf(TemplatedEmail::class, $mailer->sent[0]);
+
+        // The templates render from this context, and both of them only emit a link when it is set
+        $this->assertSame(
+            $expected ? $url : false,
+            $mailer->sent[0]->getContext()['url'],
+            $url.($expected ? ' should be offered' : ' should not be offered')
+        );
+    }
+
+    public static function urls(): iterable
+    {
+        yield 'https' => ['https://example.org/meeting', true];
+        yield 'http' => ['http://example.org/meeting', true];
+        yield 'mailto' => ['mailto:someone@example.org', true];
+        yield 'javascript' => ['javascript:alert(1)', false];
+        yield 'data' => ['data:text/html,<script>alert(1)</script>', false];
+        yield 'file' => ['file:///etc/passwd', false];
+        yield 'no scheme' => ['example.org/meeting', false];
     }
 
     public function testASuccessfulSendIsLoggedAndReported(): void

@@ -9,11 +9,11 @@ use Doctrine\ORM\Mapping as ORM;
 class Card
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(type: 'integer')]
     private $id;
 
-    #[ORM\ManyToOne(targetEntity: "App\Entity\AddressBook", inversedBy: 'cards')]
+    #[ORM\ManyToOne(targetEntity: AddressBook::class, inversedBy: 'cards')]
     #[ORM\JoinColumn(name: 'addressbookid', nullable: false)]
     private $addressBook;
 
@@ -26,7 +26,7 @@ class Card
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private $uri;
 
-    #[ORM\Column(name: 'lastmodified', type: 'integer', nullable: true)]
+    #[ORM\Column(name: 'lastmodified', type: 'bigint', nullable: true)]
     private $lastModified;
 
     #[ORM\Column(type: 'string', length: 32, nullable: true)]

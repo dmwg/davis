@@ -9,6 +9,7 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * @method Principal|null find($id, $lockMode = null, $lockVersion = null)
  * @method Principal|null findOneBy(array $criteria, array $orderBy = null)
+ * @method Principal|null findOneByUri(string $uri)
  * @method Principal[]    findAll()
  * @method Principal[]    findBy(array $criteria, array $orderBy = null, $limit = null, $offset = null)
  */
@@ -34,6 +35,32 @@ class PrincipalRepository extends ServiceEntityRepository
     }
 
     /**
+     * The delegates page needs a principal and both of its proxies, and reads the `delegees` of each
+     * proxy, which is six lookups done one at a time.
+     *
+     * @param string[] $uris
+     *
+     * @return array<string, Principal> keyed by uri, missing uris simply absent
+     */
+    public function findWithDelegeesByUris(array $uris): array
+    {
+        $principals = $this->createQueryBuilder('p')
+            ->leftJoin('p.delegees', 'd')
+            ->addSelect('d')
+            ->andWhere('p.uri IN (:uris)')
+            ->setParameter('uris', $uris)
+            ->getQuery()
+            ->getResult();
+
+        $byUri = [];
+        foreach ($principals as $principal) {
+            $byUri[$principal->getUri()] = $principal;
+        }
+
+        return $byUri;
+    }
+
+    /**
      * @return array<array{Principal, userId: int}>
      */
     public function findAllMainPrincipalsWithUserIds(): array
@@ -49,6 +76,7 @@ class PrincipalRepository extends ServiceEntityRepository
             ->andWhere('p.isMain = :isMain')
             ->setParameter('isMain', true)
             ->setParameter('prefix', Principal::PREFIX)
+            ->orderBy('p.id', 'ASC')
             ->getQuery()
             ->getResult();
     }
