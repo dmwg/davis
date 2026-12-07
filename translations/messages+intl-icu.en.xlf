@@ -1013,6 +1013,62 @@
         <source>diagnostics.value.unknown</source>
         <target>Unknown</target>
       </trans-unit>
+      <trans-unit id="wracc1" resname="title.write_access">
+        <source>title.write_access</source>
+        <target>Calendar write access</target>
+      </trans-unit>
+      <trans-unit id="wracc2" resname="write_access.help">
+        <source>write_access.help</source>
+        <target>Accounts that can write to each calendar over CalDAV: its owner, the accounts it is shared with in read-write mode, and the write delegates of both.</target>
+      </trans-unit>
+      <trans-unit id="wracc3" resname="write_access.owner">
+        <source>write_access.owner</source>
+        <target>Owner</target>
+      </trans-unit>
+      <trans-unit id="wracc4" resname="write_access.calendar">
+        <source>write_access.calendar</source>
+        <target>Calendar</target>
+      </trans-unit>
+      <trans-unit id="wracc5" resname="write_access.writers">
+        <source>write_access.writers</source>
+        <target>Can write</target>
+      </trans-unit>
+      <trans-unit id="wracc6" resname="write_access.nobody">
+        <source>write_access.nobody</source>
+        <target>Nobody</target>
+      </trans-unit>
+      <trans-unit id="wracc7" resname="write_access.no_calendars">
+        <source>write_access.no_calendars</source>
+        <target>No calendar yet</target>
+      </trans-unit>
+      <trans-unit id="wracc8" resname="write_access.show_admins">
+        <source>write_access.show_admins</source>
+        <target>Include administrators</target>
+      </trans-unit>
+      <trans-unit id="wracc9" resname="write_access.hide_admins">
+        <source>write_access.hide_admins</source>
+        <target>Hide administrators</target>
+      </trans-unit>
+      <trans-unit id="wracc10" resname="write_access.cli">
+        <source>write_access.cli</source>
+        <target>Also available on the command line:</target>
+      </trans-unit>
+      <trans-unit id="wracc11" resname="write_access.via.owner">
+        <source>write_access.via.owner</source>
+        <target>owner</target>
+      </trans-unit>
+      <trans-unit id="wracc12" resname="write_access.via.share">
+        <source>write_access.via.share</source>
+        <target>read-write share</target>
+      </trans-unit>
+      <trans-unit id="wracc13" resname="write_access.via.delegation">
+        <source>write_access.via.delegation</source>
+        <target>delegate of {of}</target>
+      </trans-unit>
+      <trans-unit id="wracc14" resname="write_access.via.admin">
+        <source>write_access.via.admin</source>
+        <target>administrator</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

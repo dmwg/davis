@@ -1013,6 +1013,62 @@
         <source>diagnostics.value.unknown</source>
         <target>Desconocido</target>
       </trans-unit>
+      <trans-unit id="wracc1" resname="title.write_access">
+        <source>title.write_access</source>
+        <target>Permisos de escritura de los calendarios</target>
+      </trans-unit>
+      <trans-unit id="wracc2" resname="write_access.help">
+        <source>write_access.help</source>
+        <target>Cuentas que pueden escribir en cada calendario por CalDAV: su propietario, las cuentas con las que se comparte en lectura-escritura y los delegados con escritura de ambos.</target>
+      </trans-unit>
+      <trans-unit id="wracc3" resname="write_access.owner">
+        <source>write_access.owner</source>
+        <target>Propietario</target>
+      </trans-unit>
+      <trans-unit id="wracc4" resname="write_access.calendar">
+        <source>write_access.calendar</source>
+        <target>Calendario</target>
+      </trans-unit>
+      <trans-unit id="wracc5" resname="write_access.writers">
+        <source>write_access.writers</source>
+        <target>Puede escribir</target>
+      </trans-unit>
+      <trans-unit id="wracc6" resname="write_access.nobody">
+        <source>write_access.nobody</source>
+        <target>Nadie</target>
+      </trans-unit>
+      <trans-unit id="wracc7" resname="write_access.no_calendars">
+        <source>write_access.no_calendars</source>
+        <target>Aún no hay calendarios</target>
+      </trans-unit>
+      <trans-unit id="wracc8" resname="write_access.show_admins">
+        <source>write_access.show_admins</source>
+        <target>Incluir administradores</target>
+      </trans-unit>
+      <trans-unit id="wracc9" resname="write_access.hide_admins">
+        <source>write_access.hide_admins</source>
+        <target>Ocultar administradores</target>
+      </trans-unit>
+      <trans-unit id="wracc10" resname="write_access.cli">
+        <source>write_access.cli</source>
+        <target>También disponible en la línea de comandos:</target>
+      </trans-unit>
+      <trans-unit id="wracc11" resname="write_access.via.owner">
+        <source>write_access.via.owner</source>
+        <target>propietario</target>
+      </trans-unit>
+      <trans-unit id="wracc12" resname="write_access.via.share">
+        <source>write_access.via.share</source>
+        <target>compartido en escritura</target>
+      </trans-unit>
+      <trans-unit id="wracc13" resname="write_access.via.delegation">
+        <source>write_access.via.delegation</source>
+        <target>delegado de {of}</target>
+      </trans-unit>
+      <trans-unit id="wracc14" resname="write_access.via.admin">
+        <source>write_access.via.admin</source>
+        <target>administrador</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

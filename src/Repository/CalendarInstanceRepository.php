@@ -42,6 +42,23 @@ class CalendarInstanceRepository extends ServiceEntityRepository
     }
 
     /**
+     * Returns every instance of every calendar, with its `calendars` row already loaded,
+     * grouped by calendar.
+     *
+     * @return CalendarInstance[]
+     */
+    public function findAllWithCalendars(): array
+    {
+        return $this->createQueryBuilder('c')
+            ->addSelect('cal')
+            ->join('c.calendar', 'cal')
+            ->orderBy('cal.id', 'ASC')
+            ->addOrderBy('c.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * @return CalendarInstance[] Returns an array of CalendarInstance objects
      */
     public function findSharedInstancesOfInstance(int $calendarId, bool $withCalendar = false)

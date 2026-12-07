@@ -1,0 +1,56 @@
+{% extends 'base.html.twig' %}
+{% set menu = 'resources' %}
+
+{% block body %}
+
+{% include '_partials/back_button.html.twig' with { url: path('user_index'), text: "users.back"|trans } %}
+
+<h1 class="display-4 fw-lighter d-flex justify-content-between">
+  {{ "title.write_access"|trans }}
+  {% if includeAdmins %}
+    <a href="{{ path('write_access') }}" class="btn btn-sm btn-outline-secondary mb-auto mt-auto">{{ "write_access.hide_admins"|trans }}</a>
+  {% else %}
+    <a href="{{ path('write_access', {admins: 1}) }}" class="btn btn-sm btn-outline-secondary mb-auto mt-auto">{{ "write_access.show_admins"|trans }}</a>
+  {% endif %}
+</h1>
+
+<p class="text-muted">{{ "write_access.help"|trans }}</p>
+
+{% if calendars is empty %}
+  <div class="my-5 py-5 d-flex justify-content-center align-items-center text-muted">{{ "write_access.no_calendars"|trans }}</div>
+{% else %}
+<div class="table-responsive">
+<table class="table align-middle" id="write-access">
+  <thead>
+    <tr>
+      <th>{{ "write_access.owner"|trans }}</th>
+      <th>{{ "write_access.calendar"|trans }}</th>
+      <th>{{ "write_access.writers"|trans }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for calendar in calendars %}
+    <tr data-calendar-id="{{ calendar.calendarId }}">
+      <td>{% if calendar.owner %}<code>{{ calendar.owner }}</code>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+      <td>{{ calendar.displayName }}<br><small class="text-muted"><code>{{ calendar.uri }}</code></small></td>
+      <td>
+        {% for writer in calendar.writers %}
+          <div class="writer">
+            <code>{{ writer.username }}</code>{% if writer.displayName %} <span class="text-muted">({{ writer.displayName }})</span>{% endif %}
+            {% for reason in writer.via %}
+              <span class="badge {{ reason.type == 'owner' ? 'bg-primary' : (reason.type == 'admin' ? 'bg-danger' : 'bg-secondary') }}">{{ ("write_access.via." ~ reason.type)|trans({'of': reason.of}) }}</span>
+            {% endfor %}
+          </div>
+        {% else %}
+          <span class="text-muted">{{ "write_access.nobody"|trans }}</span>
+        {% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="text-muted small">{{ "write_access.cli"|trans }} <code>bin/console davis:calendar:write-access --format=csv</code></p>
+{% endif %}
+
+{% endblock %}

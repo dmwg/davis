@@ -61,6 +61,28 @@ class PrincipalRepository extends ServiceEntityRepository
     }
 
     /**
+     * Every principal (main ones and delegation proxies) with its `delegees` (group members)
+     * loaded, so that group membership can be resolved without one query per principal.
+     *
+     * @return array<string, Principal> keyed by uri
+     */
+    public function findAllWithDelegeesByUri(): array
+    {
+        $principals = $this->createQueryBuilder('p')
+            ->leftJoin('p.delegees', 'd')
+            ->addSelect('d')
+            ->getQuery()
+            ->getResult();
+
+        $byUri = [];
+        foreach ($principals as $principal) {
+            $byUri[$principal->getUri()] = $principal;
+        }
+
+        return $byUri;
+    }
+
+    /**
      * @return array<array{Principal, userId: int}>
      */
     public function findAllMainPrincipalsWithUserIds(): array
