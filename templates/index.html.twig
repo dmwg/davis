@@ -89,13 +89,29 @@
             flex: 0 0 auto;
             max-height: 45vh;
             overflow-y: auto;
-            padding: 1rem 1.25rem;
+            padding: 1rem 1.5rem; /* at least the row gutter (gx-5), so the row never overflows */
             border: 1px solid var(--bs-border-color);
             border-radius: 10px;
           }
 
           .how-to-panel[hidden] {
             display: none;
+          }
+
+          /* Divider between the two columns, only when they sit side by side (Bootstrap lg) */
+          @media (min-width: 992px) {
+            .how-to-panel .col-lg-6 + .col-lg-6 {
+              border-left: 1px solid var(--bs-border-color);
+            }
+          }
+
+          /* Line up the top of both columns */
+          .how-to-column > :first-child {
+            margin-top: 0;
+          }
+
+          .how-to-column > :last-child {
+            margin-bottom: 0;
           }
 
           .how-to-panel h2 {
@@ -107,6 +123,15 @@
             font-size: 1rem;
             font-weight: 600;
             margin-top: 1rem;
+          }
+
+          .how-to-icon {
+            vertical-align: middle;
+            border: 1px solid var(--bs-border-color);
+            border-radius: 4px;
+            background: #fff;
+            padding: 2px;
+            box-sizing: content-box;
           }
 
           .how-to-panel p:last-child,
@@ -189,7 +214,7 @@
             <nav class="admin-links" aria-labelledby="adminHeading">
               <a href="https://cal.africamultiple.uni-bayreuth.de/view/" target="_blank"  id="adminHeading" class="btn btn-outline-secondary">Enter Events (registered users only)</a>
               <button type="button" id="howToToggle" class="btn btn-outline-secondary"
-                      aria-expanded="false" aria-controls="howToPanel">How to</button>
+                      aria-expanded="false" aria-controls="howToPanel">How to use this website</button>
             </nav>
           </div>
 
@@ -199,6 +224,8 @@
         </header>
 
         <section id="howToPanel" class="how-to-panel" aria-labelledby="howToHeading" hidden>
+          <div class="row gx-5 gy-3">
+          <div class="col-lg-6 how-to-column">
           <h2 id="howToHeading">Subscribing to our calendars</h2>
           <p>
             We offer several calendars, each covering events for a specific audience.
@@ -215,7 +242,9 @@
                  class="how-to-icon" width="23" height="20">
             in the upper left corner of the calendar.
           </p>
+          </div>
 
+          <div class="col-lg-6 how-to-column">
           <h3>Why do some events appear more than once?</h3>
           <p>
             Some events are relevant to more than one audience, so they are included in
@@ -227,9 +256,11 @@
           <h3>What you can do</h3>
           <ul>
             <li>Subscribe only to the calendars most relevant to you.</li>
-            <li>Hide individual calendars temporarily in your calendar app.</li>
+            <li>Hide individual calendars temporarily on this website.</li>
             <li>Ignore the duplicates. They are the same event, so details and updates stay the same across all calendars.</li>
           </ul>
+          </div>
+          </div>
         </section>
 
         <main class="calendar-wrapper">
